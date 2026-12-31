@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Test della vista</title>
+<meta name="claude:search" content="Screening visivo da telefono in italiano: acuità, contrasto, griglia di Amsler, astigmatismo, rosso-verde e colori, con riepilogo finale. Indicativo, non è una diagnosi.">
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#666;--line:#ddd;--acc:#1457d9}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:440px;margin:0 auto;padding:20px 16px 40px;text-align:center}
+h1{font-size:22px;margin:4px 0 8px}p{margin:8px 0}.m{color:var(--mut);font-size:14px}
+button{font:inherit;border:1px solid var(--line);background:#f4f4f4;color:#111;border-radius:12px;padding:12px 16px;margin:4px;min-width:64px}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.st{height:220px;display:flex;align-items:center;justify-content:center;touch-action:none;background:#fff}
+label{display:block;text-align:left;padding:8px 0;border-bottom:1px solid var(--line)}
+.al{border:2px solid #b00020;border-radius:12px;padding:10px;color:#b00020;text-align:left}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{border-bottom:1px solid var(--line);padding:7px 4px;text-align:left}
+</style></head><body><main id="app"></main>
+<script>
+const app=document.getElementById('app'), EYES=['destro','sinistro'];
+let S={i:0,ppm:6,red:[],r:{}};
+const FLAGS=['Calo improvviso della vista (ore o pochi giorni)','Lampi di luce o tante "mosche volanti" nuove','Ombra o tenda in una parte del campo visivo','Dolore forte all\'occhio, con o senza arrossamento','Visione doppia comparsa da poco'];
+const $=h=>{app.innerHTML=h;window.scrollTo(0,0)};
+const on=(id,f)=>document.getElementById(id).onclick=f;
+const next=()=>{S.i++;run()};
+const head=(t,s)=>`<p class="m">Passo ${S.i} di 7</p><h1>${t}</h1><p>${s}</p>`;
+function choose(html,opts,cb){$(html+'<div>'+opts.map((o,k)=>`<button data-k="${k}">${o}</button>`).join('')+'</div>');
+ app.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>cb(opts[+b.dataset.k]))}
+const tag=e=>`<b style="display:block;background:#111;color:#fff;border-radius:10px;padding:8px;margin-bottom:8px">Occhio ${e.toUpperCase()}: copri il ${e==='destro'?'sinistro':'destro'}</b>`;
+function cover(e,title,go){const other=e==='destro'?'sinistro':'destro';
+ $(head(title,`Copri l'occhio <b>${other}</b> senza premerlo.<br>Ora si controlla l'occhio <b>${e}</b>.`)+'<button class="p" id="go">Sono pronto</button>');on('go',go)}
+function perEye(title,fn,done){const out={};let k=0;const step=()=>{if(k>1)return done(out);const e=EYES[k];cover(e,title,()=>fn(e,v=>{out[e]=v;k++;step()}))};step()}
+
+function intro(){$(`<h1>Test della vista</h1><p>Sei prove più una calibrazione, circa 8 minuti. È uno screening indicativo: <b>non è una diagnosi</b> e non sostituisce la visita oculistica.</p>
+<p class="m">Usa gli occhiali o le lenti che porti di solito per leggere. Stanza ben illuminata, luminosità al massimo, True Tone e Night Shift spenti. Telefono in verticale a 40 cm dagli occhi (misurali con un metro).</p>
+<p><b>Prima di iniziare, hai uno di questi sintomi?</b></p>${FLAGS.map((f,k)=>`<label><input type="checkbox" value="${k}"> ${f}</label>`).join('')}
+<p><button class="p" id="go">Continua</button></p><p><button id="pr">Stima presbiopia</button><button id="rd">Solo prova occhiali da lettura</button></p>`);
+ on('pr',presby);
+ on('rd',reading);
+ on('go',()=>{S.red=[...app.querySelectorAll('input:checked')].map(c=>FLAGS[+c.value]);
+  if(!S.red.length)return camSetup(next);
+  $(`<div class="al"><b>Fatti visitare subito.</b><p>Con questi sintomi non aspettare l'esito di un test: contatta oggi un oculista o vai al pronto soccorso. In caso di emergenza chiama il 112.</p></div><p><button id="go">Continua comunque</button></p>`);on('go',()=>camSetup(next))})}
+
+function calib(go,title){$((title||head)('Calibrazione','Appoggia una carta di credito (o un documento dello stesso formato) sullo schermo, in verticale. Regola finché il riquadro è largo quanto il <b>lato corto</b>.')+
+ `<div id="c" style="height:110px;margin:auto;border:2px solid #111;border-bottom:0;border-radius:12px 12px 0 0"></div><input id="s" type="range" min="220" max="420" step="1" value="${Math.round(S.ppm*53.98)}" style="width:100%"><p><button class="p" id="go">Combacia</button></p>`);
+ const s=document.getElementById('s'),c=document.getElementById('c');const f=()=>{c.style.width=s.value+'px';S.ppm=s.value/53.98};s.oninput=f;f();on('go',typeof go==='function'?go:next)}
+
+// E orientata: 0 destra, 90 giù, 180 sinistra, 270 su
+function Esvg(px,rot,col){return `<svg width="${px}" height="${px}" viewBox="0 0 5 5" style="transform:rotate(${rot}deg)"><path fill="${col}" d="M0 0H5V1H1V2H5V3H1V4H5V5H0Z"/></svg>`}
+function staircase(title,levels,draw,eye,done){let l=0,ok=0,ko=0,rot=0,best=null;
+ const show=()=>{rot=[0,90,180,270].filter(r=>r!==rot)[Math.random()*3|0];
+  $(head(title,`${tag(eye)} Dove puntano i tre bracci? Scorri o usa le frecce.${CAMON&&K?'<br>Distanza: <b class="live"></b>':''}`)+`<div class="st" id="st">${draw(levels[l],rot)}</div>
+  <div><button data-r="270" aria-label="su">↑</button></div><div><button data-r="180" aria-label="sinistra">←</button><button data-r="90" aria-label="giù">↓</button><button data-r="0" aria-label="destra">→</button></div><button data-r="-1">Non la vedo</button>`);
+  app.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>answer(+b.dataset.r));
+  const st=document.getElementById('st');let p;st.onpointerdown=e=>{p=[e.clientX,e.clientY];st.setPointerCapture(e.pointerId)};
+  st.onpointerup=e=>{if(!p)return;const x=e.clientX-p[0],y=e.clientY-p[1];if(Math.hypot(x,y)<30)return;answer(Math.abs(x)>Math.abs(y)?(x>0?0:180):(y>0?90:270))}};
+ const answer=a=>{a===rot?ok++:ko++;
+  if(ok>=4){best=levels[l];l++;ok=ko=0;if(l>=levels.length)return done(best)}else if(ko>=2)return done(best);
+  show()};
+ show()}
+// altezza in mm di una E per acuità v a 400 mm (5 primi d'arco = acuità 1.0)
+const Epx=v=>400*Math.tan(5/60*Math.PI/180)/v*S.ppm;
+function acuity(){perEye('Acuità da vicino',(e,d)=>staircase('Acuità da vicino',[.1,.2,.3,.4,.5,.6,.8,1],(v,r)=>Esvg(Epx(v),r,'#000'),e,d),o=>{S.r.acu=o;next()})}
+const gray=c=>{const L=1-c/100,v=Math.round(255*(1.055*Math.pow(L,1/2.4)-.055));return `rgb(${v},${v},${v})`};
+function contrast(){perEye('Contrasto',(e,d)=>staircase('Sensibilità al contrasto',[40,20,10,5,2.5],(c,r)=>Esvg(Epx(.15),r,gray(c)),e,d),o=>{S.r.con=o;next()})}
+
+const AMS=['Nitida e regolare','Solo sfocata','Linee storte o ondulate','Zone mancanti o macchie'];
+function amsler(){perEye('Griglia di Amsler',(e,d)=>{const w=Math.min(app.clientWidth-32,100*S.ppm),c=w/20;let g='';
+ for(let k=0;k<=20;k++)g+=`M${k*c} 0V${w}M0 ${k*c}H${w}`;
+ choose(head('Griglia di Amsler',`${tag(e)} Porta il telefono a <b>30 cm</b> e fissa solo il punto centrale. Se porti occhiali da lettura, indossali. Come vedi la griglia?`)+
+ `<svg width="${w}" height="${w}" viewBox="-1 -1 ${w+2} ${w+2}"><path d="${g}" stroke="#000" stroke-width=".8" fill="none"/><circle cx="${w/2}" cy="${w/2}" r="4"/></svg>`,AMS,a=>d(AMS.indexOf(a)))},o=>{S.r.ams=o;next()})}
+
+function astig(){perEye('Astigmatismo',(e,d)=>{let l='';for(let a=0;a<180;a+=15)l+=`<g transform="rotate(${a} 100 100)"><path d="M8 97H70M8 100H70M8 103H70M130 97H192M130 100H192M130 103H192" stroke="#000" stroke-width="1"/></g>`;
+ choose(head('Quadrante per astigmatismo',`${tag(e)} A 40 cm. Guarda il centro. Alcuni raggi sono nettamente più scuri o nitidi degli altri?`)+`<svg width="280" height="280" viewBox="0 0 200 200">${l}</svg>`,['No, tutti uguali','Sì'],a=>d(a==='Sì'))},o=>{S.r.ast=o;next()})}
+
+function duo(){perEye('Rosso e verde',(e,d)=>{const box=c=>`<div style="background:${c};flex:1;padding:36px 0;display:flex;flex-direction:column;gap:18px;align-items:center">${[.2,.35,.5].map(v=>Esvg(Epx(v),0,'#000')).join('')}</div>`;
+ choose(head('Rosso e verde',`${tag(e)} Su quale sfondo le E sono più nitide?`)+`<div style="display:flex;margin-bottom:12px">${box('#d8261c')}${box('#12a63a')}</div>`,['Rosso','Uguali','Verde'],d)},o=>{S.r.duo=o;next()})}
+
+const PL=[['12',['#d94f2b','#eb7a3d','#c9452f'],['#8d8d8d','#a9a9a9','#6f6f6f']],
+['8',['#d9823f','#e79a55','#c97736'],['#8a9a4b','#a3ad62','#76893f']],
+['5',['#c86a62','#d98178','#b85a55'],['#7f8f62','#93a374','#6d7d52']],
+['3',['#8d9b45','#a7ae5a','#798a38'],['#c8803f','#dc9a58','#b86f33']],
+['6',['#b778b0','#c98cc0','#a5669e'],['#6f8fc0','#86a5d0','#5c7aac']]];
+function plate(cv,[n,fg,bg]){const x=cv.getContext('2d'),m=document.createElement('canvas');m.width=m.height=300;const q=m.getContext('2d');
+ q.font='bold 200px Arial';q.textAlign='center';q.textBaseline='middle';q.fillText(n,150,160);const data=q.getImageData(0,0,300,300).data,dots=[];
+ for(let t=0;t<9000&&dots.length<900;t++){const r=4+Math.random()*4,a=Math.random()*6.283,d=Math.sqrt(Math.random())*(148-r),px=150+d*Math.cos(a),py=150+d*Math.sin(a);
+  if(dots.some(o=>Math.hypot(o[0]-px,o[1]-py)<o[2]+r+.5))continue;dots.push([px,py,r]);
+  const set=data[((py|0)*300+(px|0))*4+3]>128?fg:bg;x.fillStyle=set[Math.random()*set.length|0];x.beginPath();x.arc(px,py,r,0,7);x.fill()}}
+function color(){let k=0;const err=[];const show=()=>{if(k>=PL.length){S.r.col=err;return next()}
+ choose(head('Colori',`Entrambi gli occhi aperti. Tavola ${k+1} di ${PL.length}: che numero vedi?`)+'<canvas id="cv" width="300" height="300" style="max-width:100%"></canvas>',['0','1','2','3','4','5','6','7','8','9','12','Nessuno'],a=>{if(a!==PL[k][0])err.push(k+1);k++;show()});
+ plate(document.getElementById('cv'),PL[k])};show()}
+
+function results(){const R=S.r,row=(n,f)=>`<tr><th>${n}</th><td>${f('destro')}</td><td>${f('sinistro')}</td></tr>`;
+ const acu=e=>R.acu[e]?Math.round(R.acu[e]*10)+'/10':'sotto 1/10', con=e=>R.con[e]?R.con[e]+'%':'oltre 40%';
+ const note=[];
+ if(EYES.some(e=>!R.acu[e]||R.acu[e]<.8))note.push('Acuità da vicino ridotta in almeno un occhio.');
+ const lv=e=>[.1,.2,.3,.4,.5,.6,.8,1].indexOf(R.acu[e]);
+ if(Math.abs(lv('destro')-lv('sinistro'))>=2)note.push('Differenza marcata tra i due occhi.');
+ if(EYES.some(e=>!R.con[e]||R.con[e]>5))note.push('Difficoltà con i contrasti bassi.');
+ if(EYES.some(e=>R.ams[e]===1))note.push('Griglia sfocata: ripeti la prova con la correzione da lettura e parlane con l\'oculista.');
+ if(EYES.some(e=>R.ams[e]>1))note.push('Griglia di Amsler alterata: prenota presto una visita. Se è una novità, fallo subito.');
+ if(EYES.some(e=>R.ast[e]))note.push('Possibile astigmatismo.');
+ if(R.col.length>=2)note.push('Possibile difficoltà nel distinguere i colori.');
+ const txt=[`Acuità vicino: dx ${acu('destro')}, sx ${acu('sinistro')}`,`Contrasto minimo: dx ${con('destro')}, sx ${con('sinistro')}`,`Griglia di Amsler: dx ${AMS[R.ams.destro]}, sx ${AMS[R.ams.sinistro]}`,`Quadrante astigmatismo: dx ${R.ast.destro?'sì':'no'}, sx ${R.ast.sinistro?'sì':'no'}`,`Rosso-verde: dx ${R.duo.destro}, sx ${R.duo.sinistro}`,`Tavole colore sbagliate: ${R.col.length} su ${PL.length}`,`Sintomi urgenti: ${S.red.join(', ')||'nessuno'}`].join('\n');
+ $(`<h1>Risultati</h1>${S.red.length?'<div class="al"><b>Hai indicato sintomi urgenti: fatti visitare subito, qualunque sia l\'esito.</b></div>':''}
+ <table><tr><th></th><th>Destro</th><th>Sinistro</th></tr>${row('Acuità vicino',acu)}${row('Contrasto minimo',con)}${row('Amsler',e=>AMS[R.ams[e]])}${row('Astigmatismo',e=>R.ast[e]?'da controllare':'nessun segno')}${row('Rosso/verde',e=>R.duo[e])}</table>
+ <p>Colori: ${R.col.length} errori su ${PL.length}.</p>
+ <div style="text-align:left">${note.length?'<p><b>Da segnalare all\'oculista</b></p><ul>'+note.map(n=>'<li>'+n+'</li>').join('')+'</ul>':'<p>Nessuna anomalia rilevata da queste prove. Non esclude problemi: mantieni i controlli periodici.</p>'}
+ <p class="m">Questo test non misura pressione dell'occhio, fondo oculare, gradazione degli occhiali, campo visivo completo né la vista da lontano. Tavole colore e contrasto dipendono dallo schermo e non sono validate.</p></div>
+ <button class="p" id="cp">Copia risultati</button><button id="re">Ricomincia</button><button id="pr">Stima presbiopia</button><button id="rd">Prova occhiali da lettura</button>`);
+ on('pr',presby);
+ on('rd',reading);
+ on('cp',()=>{navigator.clipboard.writeText(txt).then(()=>document.getElementById('cp').textContent='Copiati').catch(()=>{})});
+ on('re',()=>{S={i:0,ppm:S.ppm,red:[],r:{}};run()})}
+// prova occhiali da lettura
+const rh=(t,s)=>`<p class="m">Prova occhiali</p><h1>${t}</h1><p>${s}</p>`;
+const XH=[2.3,1.8,1.45,1.15,.9], PW=['Senza','+1,00','+1,50','+2,00','+2,50','+3,00'];
+function reading(){const tries={};
+ const pick=()=>{const done=Object.keys(tries).length;
+  $(rh('Quali occhiali stai provando?','Parti da "Senza", poi sali un gradino alla volta. Tieni il telefono alla distanza a cui leggi di solito (circa 40 cm), sempre la stessa, con entrambi gli occhi aperti.')+PW.map((w,k)=>`<button data-k="${k}">${w}${k in tries?' ✓':''}</button>`).join('')+(done?'<p><button class="p" id="end">Vedi il confronto</button></p>':''));
+  app.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>page(+b.dataset.k));if(done)on('end',end)};
+ const page=k=>{const t='La mattina il mercato apre presto e la piazza si riempie di voci.';
+  $(rh(PW[k],'Tocca la riga <b>più piccola</b> che leggi bene, senza sforzo.')+XH.map((h,i)=>`<button data-l="${i}" style="display:block;width:100%;text-align:left;background:#fff;font-size:${h*S.ppm/.52}px;font-family:Georgia,serif">${t}</button>`).join('')+'<button data-l="-1">Nessuna</button>');
+  app.querySelectorAll('button[data-l]').forEach(b=>b.onclick=()=>{const l=+b.dataset.l;
+   choose(rh(PW[k],'Dopo qualche secondo di lettura, come ti senti?'),['Comodo','Affaticato o strano'],a=>{tries[k]={l,ok:a==='Comodo'};pick()})})};
+ const end=()=>{const all=Object.entries(tries).map(([k,v])=>({k:+k,...v})),good=all.filter(x=>x.ok&&x.l>=0);
+  const best=Math.max(-1,...good.map(x=>x.l)),win=good.filter(x=>x.l===best).sort((a,b)=>a.k-b.k)[0];
+  const msg=!win?'Nessuna prova è risultata comoda e leggibile: serve l\'oculista.':win.k===0?'Senza occhiali leggi già bene quanto con quelli provati. Se ti affatichi, parlane con l\'oculista.':`Tra quelli provati, il più basso che ti fa leggere al meglio e comodo è <b>${PW[win.k]}</b>.`;
+  $(rh('Confronto',msg)+'<table><tr><th>Occhiali</th><th>Riga (1-5)</th><th>Comfort</th></tr>'+all.map(x=>`<tr><td>${PW[x.k]}</td><td>${x.l<0?'nessuna':x.l+1}</td><td>${x.ok?'sì':'no'}</td></tr>`).join('')+'</table>'+(win&&win.k===PW.length-1?'<p>Hai scelto il valore più alto disponibile: fatti controllare.</p>':'')+'<p class="m">È un orientamento, non una prescrizione. Gli occhiali premontati hanno la stessa gradazione per i due occhi e non correggono l\'astigmatismo. Se hai mal di testa, vedi doppio o un occhio vede peggio, non usarli e vai dall\'oculista.</p><button id="back">Aggiungi una prova</button><button id="home">Inizio</button>');
+  on('back',pick);on('home',run)};
+ calib(pick,rh)}
+// stima presbiopia: aggiunta = 100/distanza di lettura - metà dell'accomodazione (100/punto prossimo)
+const ph=(t,s)=>`<p class="m">Stima presbiopia</p><h1>${t}</h1><p>${s}</p>`;
+const SIZ=['grande','medio','piccolo'];
+function presby(){
+ const stop=m=>{$(ph('Nessuna stima',m)+'<button id="home">Inizio</button>');on('home',run)};
+ choose(ph('Una domanda','Senza occhiali, vedi bene da lontano (cartelli, sottotitoli in TV)? Hai mai avuto occhiali per la distanza o interventi agli occhi?'),['Vedo bene, mai avuti','No, o non sono sicuro'],a=>{
+  if(a!=='Vedo bene, mai avuti')return stop('Con miopia, ipermetropia, astigmatismo o interventi questo calcolo sbaglia. Serve l\'oculista.');
+  camSetup(()=>calib(dist,ph))});
+ const num=(t,txt,val,extra,go)=>{$(ph(t,txt)+extra+`<p>${CAMON&&K?'<b class="live" style="font-size:28px"></b>':`<input id="n" type="number" inputmode="decimal" value="${val}" style="font:inherit;width:90px;text-align:center"> cm`}</p><button class="p" id="go">${CAMON&&K?'Registra questa distanza':'Avanti'}</button>`);
+  on('go',()=>{const v=CAMON&&K?distNow():parseFloat(document.getElementById('n').value);if(v>=10&&v<=150)go(v)})};
+ const dist=()=>num('A che distanza leggi?','Mettiti come quando leggi il telefono e misura la distanza dall\'occhio allo schermo.',40,'',d=>near(d,[]));
+ const near=(d,list)=>num(`Testo ${SIZ[list.length]}, ${list.length+1} di 3`,'<b>Senza occhiali.</b> Parti con il telefono vicino al viso e allontanalo piano. Fermati appena la frase qui sotto diventa nitida e misura la distanza dall\'occhio.','',
+  `<p style="font-family:Georgia,serif;font-size:${[1.8,1.45,1.15][list.length]*S.ppm/.52}px">La mattina il mercato apre presto.</p>`,v=>{const l=[...list,v];l.length<3?near(d,l):res(d,l)});
+ const res=(d,l)=>{const n=(l[1]+l[2])/2,add=100/d-50/n,r=Math.round(add*4)/4;
+  const pow=add<.75?null:add>3?'alto':Math.floor(add*2+.01)/2;
+  const msg=pow===null?'La stima è bassa: per ora gli occhiali potrebbero non servirti, se non da stanco.':pow==='alto'?'Il valore è fuori dal normale per degli occhiali premontati: fatti visitare prima di comprarli.':`Stima: circa <b>+${r.toFixed(2).replace('.',',')}</b>. In farmacia parti da <b>+${Math.max(1,pow).toFixed(2).replace('.',',')}</b> e prova anche il gradino successivo.`;
+  $(ph('Risultato',msg)+`<p class="m">Distanza di lettura ${d} cm, punto nitido più vicino: grande ${Math.round(l[0])}, medio ${Math.round(l[1])}, piccolo ${Math.round(l[2])} cm. La stima usa medio e piccolo, i più simili a ciò che si legge sul telefono. È una regola approssimativa, non una prescrizione: l'errore può essere di mezza diottria o più.</p><button class="p" id="rd">Confronta gli occhiali</button><button id="home">Inizio</button>`);
+  on('rd',reading);on('home',run)}}
+// distanza dal viso: distanza = k / pixel tra le due iridi (k si ricava da una misura nota)
+const BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+let K=0,PX=0,SEEN=0,CAMON=false;try{K=+localStorage.getItem('vistaK')||0}catch(e){}
+const distNow=()=>K&&Date.now()-SEEN<600?K/PX:0;
+async function startCam(){
+ const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});
+ const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=st;
+ v.style.cssText='position:fixed;right:8px;top:8px;width:56px;transform:scaleX(-1);border-radius:8px';document.body.appendChild(v);await v.play();
+ const M=await import(BASE+'/vision_bundle.mjs');
+ const fl=await M.FaceLandmarker.createFromOptions(await M.FilesetResolver.forVisionTasks(BASE+'/wasm'),{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},runningMode:'VIDEO',numFaces:1});
+ let last=-1;const loop=()=>{if(v.currentTime!==last){last=v.currentTime;const f=fl.detectForVideo(v,performance.now()).faceLandmarks[0];
+   if(f){const a=f[468],b=f[473],p=Math.hypot((a.x-b.x)*v.videoWidth,(a.y-b.y)*v.videoHeight);PX=Date.now()-SEEN<600?PX*.7+p*.3:p;SEEN=Date.now()}}
+  requestAnimationFrame(loop)};loop();CAMON=true}
+setInterval(()=>{const d=distNow(),t=d?Math.round(d)+' cm':'volto non rilevato';document.querySelectorAll('.live').forEach(e=>e.textContent=t)},200);
+function camSetup(done){
+ $(`<h1>Fotocamera</h1><p>Serve a stimare la distanza tra occhi e telefono. Le immagini restano sul telefono: questa pagina non le salva e non le invia.</p><button class="p" id="go">Attiva la fotocamera</button><p><button id="skip">Continua senza</button></p><p id="msg" class="m"></p>`);
+ on('skip',done);
+ const cal=()=>{$(`<h1>Calibra la distanza</h1><p>Appoggia il <b>lato lungo di un foglio A4</b> (29,7 cm) alla guancia, sotto l'occhio, e porta il telefono all'altro capo. Entrambi gli occhi visibili, testa dritta.</p><p style="font-size:28px" class="m">${Date.now()-SEEN<600?'volto rilevato':'cerco il volto'}</p><button class="p" id="go">Sono a 29,7 cm</button><p id="msg" class="m"></p>`);
+  on('go',()=>{if(Date.now()-SEEN>600){document.getElementById('msg').textContent='Non vedo il volto. Riprova.';return}K=29.7*PX;try{localStorage.setItem('vistaK',K)}catch(e){}check()})};
+ const check=()=>{$(`<h1>Controllo</h1><p>Muovi il telefono: la distanza stimata è</p><p style="font-size:32px"><b class="live"></b></p><p class="m">Verifica con due fogli A4 in fila, lato corto contro lato corto: circa 59 cm. Se lo scarto supera 5 cm, ripeti la calibrazione.</p><button class="p" id="go">Va bene</button><button id="re">Ripeti</button>`);on('go',done);on('re',cal)};
+ on('go',async()=>{const m=document.getElementById('msg');if(CAMON)return cal();document.getElementById('go').disabled=true;m.textContent='Carico il riconoscimento del volto, qualche secondo...';
+  try{await startCam();setTimeout(cal,800)}catch(e){m.textContent='Fotocamera non disponibile ('+e.name+'). Continua senza.'}})}
+const STEPS=[intro,calib,acuity,contrast,amsler,astig,duo,color,results];
+// il contatore mostrato va da 1 a 7 per le prove dopo l'introduzione
+function run(){STEPS[S.i]()}
+window.claude?.hot?.snapshot(()=>S);
+const boot=d=>{if(d&&d.r&&!d.r.ams)S=d;run()};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+</script></body></html>
