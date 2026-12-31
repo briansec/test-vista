@@ -144,16 +144,18 @@ function presby(){
  const res=(d,l)=>{const n=(l[1]+l[2])/2,add=100/d-50/n,r=Math.round(add*4)/4;
   const pow=add<.75?null:add>3?'alto':Math.floor(add*2+.01)/2;
   const msg=pow===null?'La stima è bassa: per ora gli occhiali potrebbero non servirti, se non da stanco.':pow==='alto'?'Il valore è fuori dal normale per degli occhiali premontati: fatti visitare prima di comprarli.':`Stima: circa <b>+${r.toFixed(2).replace('.',',')}</b>. In farmacia parti da <b>+${Math.max(1,pow).toFixed(2).replace('.',',')}</b> e prova anche il gradino successivo.`;
-  $(ph('Risultato',msg)+`<p class="m">Distanza di lettura ${d} cm, punto nitido più vicino: grande ${Math.round(l[0])}, medio ${Math.round(l[1])}, piccolo ${Math.round(l[2])} cm. La stima usa medio e piccolo, i più simili a ciò che si legge sul telefono. È una regola approssimativa, non una prescrizione: l'errore può essere di mezza diottria o più.</p><button class="p" id="rd">Confronta gli occhiali</button><button id="home">Inizio</button>`);
+  $(ph('Risultato',msg)+`<p class="m">Distanza di lettura ${d} cm, punto nitido più vicino: grande ${Math.round(l[0])}, medio ${Math.round(l[1])}, piccolo ${Math.round(l[2])} cm. La stima usa medio e piccolo, i più simili a ciò che si legge sul telefono. ${CAMON&&AUTO?'Distanze stimate in automatico: l\'errore può superare mezza diottria. ':''}È una regola approssimativa, non una prescrizione: l'errore può essere di mezza diottria o più.</p><button class="p" id="rd">Confronta gli occhiali</button><button id="home">Inizio</button>`);
   on('rd',reading);on('home',run)}}
 // distanza dal viso: distanza = k / pixel tra le due iridi (k si ricava da una misura nota)
 const BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
-let K=0,PX=0,SEEN=0,CAMON=false;try{K=+localStorage.getItem('vistaK')||0}catch(e){}
+const autoK=(w,h)=>.7*Math.max(w,h)*6.3;
+let AUTO=false,K=0,PX=0,SEEN=0,CAMON=false;try{K=+localStorage.getItem('vistaK')||0}catch(e){}
 const distNow=()=>K&&Date.now()-SEEN<600?K/PX:0;
 async function startCam(){
  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});
  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=st;
  v.style.cssText='position:fixed;right:8px;top:8px;width:56px;transform:scaleX(-1);border-radius:8px';document.body.appendChild(v);await v.play();
+ if(!K){AUTO=true;K=autoK(v.videoWidth,v.videoHeight)}
  const M=await import(BASE+'/vision_bundle.mjs');
  const fl=await M.FaceLandmarker.createFromOptions(await M.FilesetResolver.forVisionTasks(BASE+'/wasm'),{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},runningMode:'VIDEO',numFaces:1});
  let last=-1;const loop=()=>{if(v.currentTime!==last){last=v.currentTime;const f=fl.detectForVideo(v,performance.now()).faceLandmarks[0];
@@ -164,10 +166,10 @@ function camSetup(done){
  $(`<h1>Fotocamera</h1><p>Serve a stimare la distanza tra occhi e telefono. Le immagini restano sul telefono: questa pagina non le salva e non le invia.</p><button class="p" id="go">Attiva la fotocamera</button><p><button id="skip">Continua senza</button></p><p id="msg" class="m"></p>`);
  on('skip',done);
  const cal=()=>{$(`<h1>Calibra la distanza</h1><p>Appoggia il <b>lato lungo di un foglio A4</b> (29,7 cm) alla guancia, sotto l'occhio, e porta il telefono all'altro capo. Entrambi gli occhi visibili, testa dritta.</p><p style="font-size:28px" class="m">${Date.now()-SEEN<600?'volto rilevato':'cerco il volto'}</p><button class="p" id="go">Sono a 29,7 cm</button><p id="msg" class="m"></p>`);
-  on('go',()=>{if(Date.now()-SEEN>600){document.getElementById('msg').textContent='Non vedo il volto. Riprova.';return}K=29.7*PX;try{localStorage.setItem('vistaK',K)}catch(e){}check()})};
- const check=()=>{$(`<h1>Controllo</h1><p>Muovi il telefono: la distanza stimata è</p><p style="font-size:32px"><b class="live"></b></p><p class="m">Verifica con due fogli A4 in fila, lato corto contro lato corto: circa 59 cm. Se lo scarto supera 5 cm, ripeti la calibrazione.</p><button class="p" id="go">Va bene</button><button id="re">Ripeti</button>`);on('go',done);on('re',cal)};
- on('go',async()=>{const m=document.getElementById('msg');if(CAMON)return cal();document.getElementById('go').disabled=true;m.textContent='Carico il riconoscimento del volto, qualche secondo...';
-  try{await startCam();setTimeout(cal,800)}catch(e){m.textContent='Fotocamera non disponibile ('+e.name+'). Continua senza.'}})}
+  on('go',()=>{if(Date.now()-SEEN>600){document.getElementById('msg').textContent='Non vedo il volto. Riprova.';return}K=29.7*PX;AUTO=false;try{localStorage.setItem('vistaK',K)}catch(e){}check()})};
+ const check=()=>{$(`<h1>Distanza</h1><p>Muovi il telefono: la distanza stimata è</p><p style="font-size:32px"><b class="live"></b></p><p class="m">${AUTO?'Stima automatica, approssimativa: può sbagliare del 15-20%.':'Distanza calibrata.'}</p><button class="p" id="go">Continua</button><p><button id="re">Ho un metro o un A4: calibra (facoltativo)</button></p>`);on('go',done);on('re',cal)};
+ on('go',async()=>{const m=document.getElementById('msg');if(CAMON)return check();document.getElementById('go').disabled=true;m.textContent='Carico il riconoscimento del volto, qualche secondo...';
+  try{await startCam();setTimeout(check,800)}catch(e){m.textContent='Fotocamera non disponibile ('+e.name+'). Continua senza.'}})}
 const STEPS=[intro,calib,acuity,contrast,amsler,astig,duo,color,results];
 // il contatore mostrato va da 1 a 7 per le prove dopo l'introduzione
 function run(){STEPS[S.i]()}
